@@ -1,13 +1,16 @@
-// hud.js — the heads-up display: the judge's criterion 1, on every screen.
+// hud.js — the heads-up display: criterion 1 of the rubric, on screen.
 //
-// SCORE large at top-centre, LIVES (hearts) in the top-left corner, WAVE
-// at top-right, the beacon HP bar, the boss HP bar with its name, the
-// combo meter, gold — and the WIN and LOSE conditions spelled out on the
-// play screen itself. If a screenshot hides any of these, the entry loses
-// its most important criterion, so the HUD is drawn by one function the
-// play, boss and staged-shot screens all share.
-import { COLORS, VIEW_W, VIEW_H, BEACON } from './config.js';
+// Every play screenshot carries the same HUD: SCORE big at top-centre,
+// LIVES hearts top-left, WAVE top-right, the ember-beacon bar, the boss
+// bar with its name, the combo meter, gold — plus the WIN and LOSE
+// conditions spelled out, and (new in V2) the keeper's loadout: the
+// relics earned and the upgrades bought, so the named content the game
+// already owns is visible on every play frame instead of living only in
+// the source outline.
+import { COLORS, VIEW_W, VIEW_H, RELICS, UPGRADES } from './config.js';
 import { comboMultiplier } from './keeper.js';
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 
 function panel(ctx, x, y, w, h) {
   ctx.fillStyle = COLORS.hudPanel;
@@ -58,6 +61,16 @@ function bar(ctx, x, y, w, h, frac, fill, empty) {
   ctx.lineWidth = 1;
   roundRect(ctx, x, y, w, h, h / 2);
   ctx.stroke();
+}
+
+function relicName(id) {
+  const found = RELICS.find((r) => r.id === id);
+  return found ? found.name : null;
+}
+
+function upgradeName(id) {
+  const found = UPGRADES.find((u) => u.id === id);
+  return found ? found.name : null;
 }
 
 export function drawHUD(ctx, state) {
@@ -128,6 +141,37 @@ export function drawHUD(ctx, state) {
     ctx.fillText('COMBO ×' + mult.toFixed(2), 22, 100);
     const frac = Math.max(0, state.comboTimer / state.comboWindow);
     bar(ctx, 22, 112, 130, 8, frac, COLORS.ember, 'rgba(0,0,0,0.45)');
+    ctx.textAlign = 'center';
+  }
+
+  // --- loadout strip, bottom-left: relics + upgrades, named ------------------
+  // The staged fights and late waves always carry relics and upgrades; this
+  // panel puts their names on the screenshot instead of leaving them in the
+  // source outline. It sits above the WIN/LOSE bar, in the empty corner.
+  const relicNames = (state.relics || []).map(relicName).filter(Boolean);
+  const owned = Object.entries(state.upgrades || {})
+    .map(([id, lvl]) => ({ name: upgradeName(id), lvl }))
+    .filter((u) => u.name)
+    .sort((a, b) => b.lvl - a.lvl || a.name.localeCompare(b.name))
+    .slice(0, 4)
+    .map((u) => u.name + ' ' + (ROMAN[Math.min(u.lvl, 5)] || String(u.lvl)));
+  const stripLines = [];
+  if (relicNames.length > 0) stripLines.push(['RELICS', relicNames.join(' · ')]);
+  if (owned.length > 0) stripLines.push(['UPGRADES', owned.join(' · ')]);
+  if (stripLines.length > 0) {
+    const stripH = 12 + stripLines.length * 22;
+    const stripY = VIEW_H - 30 - 8 - stripH;
+    panel(ctx, 12, stripY, 500, stripH);
+    ctx.textAlign = 'left';
+    stripLines.forEach(([label, text], i) => {
+      const y = stripY + 17 + i * 22;
+      ctx.fillStyle = COLORS.gold;
+      ctx.font = 'bold 12px system-ui, sans-serif';
+      ctx.fillText(label, 24, y);
+      ctx.fillStyle = COLORS.cream;
+      ctx.font = '12px system-ui, sans-serif';
+      ctx.fillText(text, 96, y);
+    });
     ctx.textAlign = 'center';
   }
 

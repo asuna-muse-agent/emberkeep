@@ -2,10 +2,12 @@
 //
 // ?shot=start | play | boss | end, with ?seed=N. Each stage builds a real
 // game state through the game's own constructors (spawnWave, makeBoss,
-// makeEnemy, scoreKill's numbers set directly) and renders one frame with
-// the normal renderer — so every screenshot is a real render of the
-// game's own code, byte-stable for a given seed. The boss fight is the
-// cover (1-boss.jpg, first by name): the brightest, densest shot.
+// makeEnemy) and renders one frame with the normal renderer — so every
+// screenshot is a real render of the game's own code, byte-stable for a
+// given seed. The boss fight is the cover (1-boss.jpg, first by name):
+// V2 packs it tighter — a full swarm ring around the Maw, two rings of
+// boss shots, more bolts, coins and floating numbers — so the densest
+// shot is unmistakably the cover at contact-sheet size.
 import { makeRng } from './random.js';
 import { VIEW_W, VIEW_H, DIFFICULTIES } from './config.js';
 import { makeWorld } from './world.js';
@@ -99,7 +101,7 @@ function stageCombat(state, boltCount) {
       r: 5, damage: 12, pierceLeft: 0, life: 1, friendly: true,
     });
   }
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 28; i++) {
     const e = state.enemies[i % state.enemies.length];
     if (!e) break;
     state.particles.push({
@@ -109,7 +111,7 @@ function stageCombat(state, boltCount) {
       color: i % 3 === 0 ? '#ffd166' : e.def.color, kind: 'spark',
     });
   }
-  // A couple of floating score numbers, as a real fight shows.
+  // Floating score numbers, as a real fight shows.
   state.floaters.push({ x: VIEW_W / 2 + 120, y: 210, text: '+150', life: 0.8, max: 0.8, color: '#fff6dd', size: 15 });
   state.floaters.push({ x: VIEW_W / 2 - 90, y: 300, text: 'GRAZE! +225', life: 0.8, max: 0.8, color: '#ffd166', size: 16 });
 }
@@ -123,6 +125,19 @@ function stagePickups(state, n) {
       spin: state.rng.range(0, Math.PI),
       life: 30,
       value: 5,
+    });
+  }
+}
+
+// A ring of boss shots, mid-burst, around the Maw.
+function stageBossRing(state, boss, count, radius, speed) {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + 0.2;
+    state.bullets.push({
+      x: boss.x + Math.cos(a) * radius,
+      y: boss.y + Math.sin(a) * radius,
+      vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+      r: 7, damage: 0, pierceLeft: 0, life: 4, friendly: false, grazed: false,
     });
   }
 }
@@ -156,9 +171,10 @@ export function stageShot(shot, seed) {
     state.keeper.damage = 20;
     state.keeper.fireCooldown = 0.17;
     state.keeper.shots = 2;
-    scatter(state, ['whelp', 'whelp', 'whelp', 'moth', 'moth', 'bat', 'bat', 'bat', 'snuffer', 'bloater', 'wailer', 'shellback', 'whelp', 'bat'], 90, 260);
-    stageCombat(state, 7);
-    stagePickups(state, 6);
+    scatter(state, ['whelp', 'whelp', 'whelp', 'whelp', 'moth', 'moth', 'moth', 'bat', 'bat', 'bat', 'bat', 'snuffer', 'snuffer', 'bloater', 'bloater', 'wailer', 'wailer', 'shellback', 'whelp', 'bat'], 90, 260);
+    stageCombat(state, 10);
+    stagePickups(state, 8);
+    state.floaters.push({ x: VIEW_W / 2 + 150, y: 250, text: '+200', life: 0.8, max: 0.8, color: '#fff6dd', size: 15 });
     return state;
   }
   if (shot === 'boss') {
@@ -187,19 +203,16 @@ export function stageShot(shot, seed) {
     boss.y = 195;
     boss.hp = boss.maxHp * 0.62;
     state.boss = boss;
-    // A ring of boss shots around the Maw, mid-burst.
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 + 0.2;
-      state.bullets.push({
-        x: boss.x + Math.cos(a) * 120,
-        y: boss.y + Math.sin(a) * 120,
-        vx: Math.cos(a) * 150, vy: Math.sin(a) * 150,
-        r: 7, damage: 0, pierceLeft: 0, life: 4, friendly: false, grazed: false,
-      });
-    }
-    scatter(state, ['whelp', 'whelp', 'whelp', 'moth', 'bat', 'bat', 'snuffer', 'bloater', 'wailer', 'shellback', 'whelp', 'bat', 'moth', 'whelp', 'whelp', 'bat', 'snuffer', 'moth'], 110, 300);
-    stageCombat(state, 9);
-    stagePickups(state, 5);
+    // Two rings of boss shots around the Maw, mid-burst.
+    stageBossRing(state, boss, 20, 120, 150);
+    stageBossRing(state, boss, 12, 175, 120);
+    // A full swarm ring crowding the boss — 24 enemies, inside the game's
+    // own alive cap, clustered close so the cover reads dense, not sparse.
+    scatter(state, ['whelp', 'whelp', 'whelp', 'whelp', 'whelp', 'moth', 'moth', 'moth', 'bat', 'bat', 'bat', 'bat', 'snuffer', 'snuffer', 'snuffer', 'bloater', 'bloater', 'wailer', 'wailer', 'shellback', 'shellback', 'whelp', 'bat', 'moth'], 90, 260);
+    stageCombat(state, 12);
+    stagePickups(state, 8);
+    state.floaters.push({ x: VIEW_W / 2 - 200, y: 260, text: '+300', life: 0.8, max: 0.8, color: '#fff6dd', size: 15 });
+    state.floaters.push({ x: VIEW_W / 2 + 260, y: 340, text: 'BOSS BONUS +500', life: 0.8, max: 0.8, color: '#ffd166', size: 16 });
     return state;
   }
   if (shot === 'end') {
